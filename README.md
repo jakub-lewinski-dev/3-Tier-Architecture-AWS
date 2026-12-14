@@ -1,225 +1,234 @@
 # AWS 3-Tier Web Application Infrastructure
-
-Projekt infrastruktury chmurowej zbudowany z wykorzystaniem **Terraform**, **AWS**, **Docker**, **Packer** oraz **Python**. Demonstruje wdrożenie skonteneryzowanej aplikacji Flask na AWS w architekturze trójwarstwowej z prywatną instancją EC2 oraz prywatną bazą danych PostgreSQL.
-
-Infrastruktura została zaprojektowana z naciskiem na izolację sieciową, uwierzytelnianie oparte na IAM, zasadę najmniejszych uprawnień (*least-privilege*) oraz optymalizację kosztów.
-
----
-
-## Architektura
-
-### Przegląd warstw
-
-| Warstwa | Usługa AWS | Opis |
-| :--- | :--- | :--- |
-| **Prezentacja** (*Presentation*) | Application Load Balancer | Publiczny punkt wejścia dla przychodzącego ruchu HTTP |
-| **Aplikacja** (*Application*) | EC2 + Docker | Prywatna instancja EC2 uruchamiająca skonteneryzowaną aplikację Flask |
-| **Baza danych** (*Database*) | Amazon RDS PostgreSQL | Prywatna baza danych PostgreSQL z uwierzytelnianiem IAM |
-
-### Przepływ żądań (*Request Flow*)
-1. Użytkownik wysyła żądanie HTTP do **Application Load Balancer**.
-2. ALB przekazuje ruch do instancji **EC2** umieszczonej w podsieci prywatnej.
-3. Aplikacja **Flask** przetwarza żądanie wewnątrz kontenera **Docker**.
-4. Gdy wymagany jest dostęp do bazy, aplikacja łączy się z **Amazon RDS PostgreSQL** przy użyciu **IAM Database Authentication**.
-5. Odpowiedź wraca przez ALB do użytkownika.
-
----
-
-## Infrastruktura
-
-### Sieć (*Networking*)
-Infrastruktura wdrażana jest w regionie AWS Frankfurt (`eu-central-1`):
-* Własna sieć VPC z pulą adresową `10.0.0.0/16`.
-* Dwie podsieci publiczne w dwóch strefach dostępności (*Availability Zones*).
-* Dwie prywatne podsieci aplikacyjne.
-* Dwie prywatne podsieci bazodanowe.
-* *Internet Gateway* zapewniający łączność podsieciom publicznym.
-* Osobne tablice routingu (*route tables*) dla podsieci publicznych, aplikacyjnych oraz bazodanowych.
-* Brak *NAT Gateway*.
-* Trzy *VPC interface endpoints* zapewniające połączenie z *Systems Manager* bez użycia *NAT Gateway*:
-  * `ssm`
-  * `ssmmessages`
-  * `ec2messages`
-  * Endpointy są wdrażane w pierwszej podsieci aplikacyjnej.
-
-![VPC, podsieci, Internet Gateway i routing](docs/screenshots/02-vpc-network.png)
-
-### Warstwa aplikacji (*Application Layer*)
-Aplikacja działa na instancji **EC2 `t3.micro`** w podsieci prywatnej.
-
-**Stos technologiczny:**
-* Ubuntu 22.04
-* Docker
-* Python 3.12
-* Flask
-* Gunicorn
-* Psycopg 3
-
-Obraz Docker jest budowany na bazie niestandardowego obrazu AMI utworzonego przez **HashiCorp Packer**. Usługa `systemd` automatycznie uruchamia kontener aplikacji po starcie instancji EC2.
-
-![Własny AMI utworzony przez Packer, status Available](docs/screenshots/01-packer-ami.png)
-
-![EC2, typ instancji, prywatny adres IP, brak publicznego IP](docs/screenshots/03-private-ec2.png)
-
-![Application Load Balancer, listener HTTP 80 i Healthy target](docs/screenshots/04-application-load-balancer.png)
-
-### Warstwa bazy danych (*Database Layer*)
-Baza danych działa na **Amazon RDS PostgreSQL**.
-
-**Konfiguracja:**
-* PostgreSQL
-* `db.t3.micro`
-* 20 GB pamięci `gp3`
-* Włączone szyfrowanie dysku (*storage encryption*)
-* Prywatne podsieci bazodanowe
-* Wyłączony dostęp publiczny (*Publicly accessible: No*)
-* Włączone *IAM Database Authentication*
-
-Aplikacja łączy się z PostgreSQL za pomocą tymczasowych tokenów uwierzytelniających IAM generowanych przez AWS SDK dla Pythona (`boto3`). Poświadczenia główne (*master credentials*) RDS są zarządzane przez **AWS Secrets Manager**.
-
+ 
+A cloud infrastructure project built with Terraform, AWS, Docker, Packer and Python. It demonstrates how to deploy a containerized Flask application on AWS in a three-tier architecture, with a private EC2 instance and a private PostgreSQL database.
+ 
+The infrastructure is designed with a focus on network isolation, IAM-based authentication, the principle of least privilege and cost optimization.
+ 
+## Architecture
+ 
+### Tier overview
+ 
+| Tier | AWS service | Description |
+| --- | --- | --- |
+| Presentation | Application Load Balancer | Public entry point for incoming HTTP traffic |
+| Application | EC2 + Docker | Private EC2 instance running a containerized Flask application |
+| Database | Amazon RDS PostgreSQL | Private PostgreSQL database with IAM authentication |
+ 
+### Request flow
+ 
+1. The user sends an HTTP request to the Application Load Balancer.
+2. The ALB forwards the traffic to the EC2 instance placed in a private subnet.
+3. The Flask application processes the request inside a Docker container.
+4. When database access is required, the application connects to Amazon RDS PostgreSQL using IAM Database Authentication.
+5. The response travels back through the ALB to the user.
+ 
+## Infrastructure
+ 
+### Networking
+ 
+The infrastructure is deployed in the AWS Frankfurt region (`eu-central-1`):
+ 
+- A custom VPC with the address range `10.0.0.0/16`.
+- Two public subnets in two Availability Zones.
+- Two private application subnets.
+- Two private database subnets.
+- An Internet Gateway providing connectivity for the public subnets.
+- Separate route tables for the public, application and database subnets.
+- **No NAT Gateway.**
+- Three VPC interface endpoints providing connectivity to Systems Manager without a NAT Gateway:
+  - `ssm`
+  - `ssmmessages`
+  - `ec2messages`
+- The endpoints are deployed in the first application subnet.
+ 
+![VPC, subnets, Internet Gateway and routing](docs/screenshots/02-vpc-network.png)
+ 
+### Application layer
+ 
+The application runs on a `t3.micro` EC2 instance in a private subnet.
+ 
+Technology stack:
+ 
+- Ubuntu 22.04
+- Docker
+- Python 3.12
+- Flask
+- Gunicorn
+- Psycopg 3
+ 
+The Docker image is built on top of a custom AMI created with HashiCorp Packer. A systemd service automatically starts the application container after the EC2 instance boots.
+ 
+![Custom AMI created with Packer, status Available](docs/screenshots/01-packer-ami.png)
+ 
+![EC2 instance type, private IP address, no public IP](docs/screenshots/03-private-ec2.png)
+ 
+![Application Load Balancer, HTTP listener on port 80 and a healthy target](docs/screenshots/04-application-load-balancer.png)
+ 
+### Database layer
+ 
+The database runs on Amazon RDS PostgreSQL.
+ 
+Configuration:
+ 
+- PostgreSQL
+- `db.t3.micro`
+- 20 GB of gp3 storage
+- Storage encryption enabled
+- Private database subnets
+- Public access disabled (`Publicly accessible: No`)
+- IAM Database Authentication enabled
+ 
+The application connects to PostgreSQL using temporary IAM authentication tokens generated by the AWS SDK for Python (boto3). The RDS master credentials are managed by AWS Secrets Manager.
+ 
 ![RDS PostgreSQL, status Available, Publicly accessible: No](docs/screenshots/05-rds-postgresql.png)
-
----
-
-## Bezpieczeństwo
-
-W projekcie zastosowano szereg dobrych praktyk bezpieczeństwa AWS:
-* Instancja EC2 wdrożona bez publicznego adresu IP.
-* Baza danych RDS umieszczona w prywatnych podsieciach.
-* *Security groups* skonfigurowane według zasady najmniejszych uprawnień (*least-privilege*).
-* ALB przyjmuje ruch HTTP na porcie `80`.
-* Aplikacja przyjmuje ruch na porcie `5000` wyłącznie z *security group* przypisanej do ALB.
-* PostgreSQL przyjmuje ruch na porcie `5432` wyłącznie z *security group* przypisanej do aplikacji.
-* Administracja EC2 odbywa się poprzez **AWS Systems Manager Session Manager**.
-* Zamiast statycznych kluczy dostępowych na EC2 wykorzystywane są role IAM.
-* Połączenia aplikacja–baza korzystają z *IAM Database Authentication*.
-* Na instancji EC2 wymuszono **IMDSv2**.
-
-> **Ograniczenie bezpieczeństwa:** *Application Load Balancer* obsługuje wyłącznie ruch HTTP. Certyfikaty TLS/HTTPS oraz własna domena nie zostały skonfigurowane, ponieważ projekt koncentruje się na demonstracji infrastruktury AWS i łączności między warstwami, a nie na udostępnieniu produkcyjnego serwisu publicznego.
-
-![Sesja Session Manager i działający kontener](docs/screenshots/06-ssm-session.png)
-
----
-
+ 
+## Security
+ 
+The project applies a number of AWS security best practices:
+ 
+- The EC2 instance is deployed without a public IP address.
+- The RDS database is placed in private subnets.
+- Security groups follow the principle of least privilege.
+- The ALB accepts HTTP traffic on port 80.
+- The application accepts traffic on port 5000 only from the security group attached to the ALB.
+- PostgreSQL accepts traffic on port 5432 only from the security group attached to the application.
+- The EC2 instance is administered through AWS Systems Manager Session Manager.
+- IAM roles are used instead of static access keys on the EC2 instance.
+- The application-to-database connection uses IAM Database Authentication.
+- IMDSv2 is enforced on the EC2 instance.
+ 
+**Security limitation:** the Application Load Balancer handles HTTP traffic only. TLS/HTTPS certificates and a custom domain are not configured, because the project focuses on demonstrating AWS infrastructure and connectivity between the tiers, not on exposing a production public service.
+ 
+![Session Manager session and the running container](docs/screenshots/06-ssm-session.png)
+ 
 ## Infrastructure as Code
-
-**Terraform** służy do definiowania, wdrażania oraz usuwania zasobów AWS. Konfiguracja obejmuje:
-* Zasoby VPC i podsieci.
-* *Internet Gateway* oraz tablice routingu.
-* *Security groups* i reguły sieciowe.
-* *VPC interface endpoints*.
-* Instancję EC2 oraz zasoby IAM.
-* *Application Load Balancer* i *target group*.
-* Instancję RDS PostgreSQL.
-
-### Niestandardowy obraz AMI z Packer
-**HashiCorp Packer** buduje niestandardowy obraz AMI zawierający środowisko uruchomieniowe aplikacji i konfigurację Dockera. Dzięki temu instancje EC2 startują z gotowym środowiskiem zamiast pobierać i instalować wszystkie zależności dopiero podczas rozruchu.
-
----
-
-## Endpointy aplikacji
-
-Aplikacja Flask udostępnia następujące endpointy:
-
-| Endpoint | Opis |
-| :--- | :--- |
-| `/` | Główna strona aplikacji |
-| `/health` | *Health check* aplikacji |
-| `/db-health` | Weryfikacja połączenia z bazą danych |
-
-ALB wykorzystuje `/health` jako endpoint *health check* dla grupy docelowej (*target group*), a `/db-health` potwierdza łączność aplikacji z bazą PostgreSQL.
-
-![Strona główna Flask](docs/screenshots/07-application.png)
-
-![Odpowiedź endpointu /health](docs/screenshots/08-health-checks.png)
-
-![Odpowiedź database connected z /db-health](docs/screenshots/09-database-health.png)
-
----
-
-## Optymalizacja kosztów
-
-Projekt uwzględnia oszczędność kosztów na etapie projektowania:
-* Brak *NAT Gateway*.
-* Prywatne instancje łączą się z *Systems Manager* przez *VPC endpoints*.
-* Zastosowano małe klasy instancji dla EC2 i RDS.
-* Środowisko jest przeznaczone do celów testowych i demonstracyjnych — po zakończeniu testów można je usunąć poleceniami Terraform.
-
-> Zasoby AWS takie jak EC2, RDS, ALB, wolumeny EBS, *VPC endpoints* czy *snapshoty* AMI mogą generować opłaty dopóki istnieją. Zawsze upewnij się, że nieużywane zasoby zostały usunięte.
-
----
-
-## Wdrożenie
-
-### Wymagania wstępne
-* Konto AWS
-* Skonfigurowany AWS CLI z odpowiednimi uprawnieniami
-* Terraform
-* HashiCorp Packer
-* Docker
-* Dostęp do repozytorium projektu
-
-### 1. Zbuduj obraz AMI aplikacji
-Zbuduj własny obraz AMI za pomocą Packera na podstawie szablonu z repozytorium.
-
-### 2. Zainicjalizuj Terraform
+ 
+Terraform defines, deploys and destroys the AWS resources. The configuration covers:
+ 
+- VPC and subnet resources.
+- Internet Gateway and route tables.
+- Security groups and network rules.
+- VPC interface endpoints.
+- The EC2 instance and IAM resources.
+- The Application Load Balancer and target group.
+- The RDS PostgreSQL instance.
+ 
+### Custom AMI with Packer
+ 
+HashiCorp Packer builds a custom AMI containing the application runtime and the Docker configuration. As a result, EC2 instances start with a ready environment instead of downloading and installing all dependencies at boot time.
+ 
+## Application endpoints
+ 
+The Flask application exposes the following endpoints:
+ 
+| Endpoint | Description |
+| --- | --- |
+| `/` | Main application page |
+| `/health` | Application health check |
+| `/db-health` | Database connection check |
+ 
+The ALB uses `/health` as the health check endpoint for the target group, and `/db-health` confirms that the application can reach the PostgreSQL database.
+ 
+![Flask home page](docs/screenshots/07-application.png)
+ 
+![Response of the /health endpoint](docs/screenshots/08-health-checks.png)
+ 
+![Database connected response from /db-health](docs/screenshots/09-database-health.png)
+ 
+## Cost optimization
+ 
+Cost savings were considered at the design stage:
+ 
+- No NAT Gateway.
+- Private instances reach Systems Manager through VPC endpoints.
+- Small instance classes are used for EC2 and RDS.
+- The environment is intended for testing and demonstration. When testing is finished, it can be removed with Terraform commands.
+ 
+AWS resources such as EC2, RDS, ALB, EBS volumes, VPC endpoints and AMI snapshots can generate charges as long as they exist. Always make sure unused resources have been deleted.
+ 
+## Deployment
+ 
+### Prerequisites
+ 
+- An AWS account
+- AWS CLI configured with the appropriate permissions
+- Terraform
+- HashiCorp Packer
+- Docker
+- Access to the project repository
+ 
+### 1. Build the application AMI
+ 
+Build the custom AMI with Packer using the template from the repository.
+ 
+### 2. Initialize Terraform
+ 
 ```bash
 terraform init
 ```
-
-### 3. Zwaliduj konfigurację
+ 
+### 3. Validate the configuration
+ 
 ```bash
 terraform fmt -check -recursive
 terraform validate
 ```
-
-### 4. Przejrzyj plan wdrożenia
+ 
+### 4. Review the deployment plan
+ 
 ```bash
 terraform plan
 ```
-
-### 5. Wdróż infrastrukturę
-Przejrzyj proponowane zmiany przed zatwierdzeniem wdrożenia:
+ 
+### 5. Deploy the infrastructure
+ 
+Review the proposed changes before approving the deployment:
+ 
 ```bash
 terraform apply
 ```
-
-### 6. Zainicjalizuj użytkownika aplikacyjnego w bazie danych
-Po uzyskaniu statusu `Available` przez instancję RDS wykonaj skrypt `scripts/init-db.sql` korzystając z połączenia administracyjnego PostgreSQL. Skrypt tworzy użytkownika aplikacyjnego, nadaje rolę `rds_iam` i konfiguruje uprawnienia w bazie danych.
-
-### 7. Zweryfikuj działanie aplikacji
-Użyj nazwy DNS *Application Load Balancer*, aby sprawdzić działanie endpointów:
-```text
+ 
+### 6. Initialize the application user in the database
+ 
+Once the RDS instance reaches the `Available` status, run the `scripts/init-db.sql` script using an administrative PostgreSQL connection. The script creates the application user, grants the `rds_iam` role and configures database permissions.
+ 
+### 7. Verify the application
+ 
+Use the DNS name of the Application Load Balancer to check the endpoints:
+ 
+```
 http://<ALB-DNS>/
 http://<ALB-DNS>/health
 http://<ALB-DNS>/db-health
 ```
-
-### 8. Usuń infrastrukturę
-Po zakończeniu testów usuń zasoby zarządzane przez Terraform:
+ 
+### 8. Destroy the infrastructure
+ 
+When testing is finished, remove the resources managed by Terraform:
+ 
 ```bash
 terraform destroy
 ```
-Obraz AMI oraz powiązane *snapshoty* utworzone przez Packer należy usunąć osobno, jeśli nie są już potrzebne.
-
----
-
-## Zademonstrowane umiejętności
-* Infrastruktura chmurowa AWS
-* Infrastructure as Code (Terraform)
-* Tworzenie własnych obrazów AMI (Packer)
-* Konteneryzacja (Docker)
-* Wdrażanie aplikacji Python / Flask
-* Sieci AWS VPC i architektura podsieci publicznych/prywatnych
-* Konfiguracja Application Load Balancer
-* Amazon RDS PostgreSQL
-* Role i polityki IAM oraz IAM Database Authentication
-* AWS Systems Manager i AWS Secrets Manager
-* Projektowanie *security groups*
-* Optymalizacja kosztów w chmurze
-
----
-
-## Autor
-**Jakub Lewiński**  
-GitHub: `jakub-lewinski-dev`
+ 
+The AMI and the related snapshots created by Packer must be deleted separately if they are no longer needed.
+ 
+## Skills demonstrated
+ 
+- AWS cloud infrastructure
+- Infrastructure as Code (Terraform)
+- Custom AMI creation (Packer)
+- Containerization (Docker)
+- Python / Flask application deployment
+- AWS VPC networking and public/private subnet architecture
+- Application Load Balancer configuration
+- Amazon RDS PostgreSQL
+- IAM roles and policies, IAM Database Authentication
+- AWS Systems Manager and AWS Secrets Manager
+- Security group design
+- Cloud cost optimization
+ 
+## Author
+ 
+Jakub Lewiński
+GitHub: [jakub-lewinski-dev](https://github.com/jakub-lewinski-dev)
+ 
