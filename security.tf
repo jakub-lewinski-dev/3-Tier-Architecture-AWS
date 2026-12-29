@@ -4,9 +4,6 @@ resource "aws_security_group" "alb" {
   description = "Security group for the public Application Load Balancer"
   vpc_id      = aws_vpc.main.id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name  = "my-portfolio-alb-sg"
     Layer = "public"
@@ -18,9 +15,6 @@ resource "aws_security_group" "app" {
   description = "Security group for application EC2 instances"
   vpc_id      = aws_vpc.main.id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name  = "my-portfolio-app-sg"
     Layer = "private-app"
@@ -31,9 +25,6 @@ resource "aws_security_group" "db" {
   name        = "my-portfolio-db-sg"
   description = "Security group for the database"
   vpc_id      = aws_vpc.main.id
-
-  ingress = []
-  egress  = []
 
   tags = {
     Name  = "my-portfolio-db-sg"

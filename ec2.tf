@@ -22,6 +22,12 @@ resource "aws_instance" "web" {
   iam_instance_profile   = aws_iam_instance_profile.ec2_ssm.name
   vpc_security_group_ids = [aws_security_group.app.id]
 
+  user_data_replace_on_change = true
+
+  root_block_device {
+    encrypted = true
+  }
+
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
@@ -48,6 +54,15 @@ resource "aws_instance" "web" {
     systemctl daemon-reload
     systemctl enable --now portfolio-app
   EOF
+
+  # Permissions and SSM connectivity should exist before the first boot.
+  depends_on = [
+    aws_iam_role_policy_attachment.ec2_ssm,
+    aws_iam_role_policy.ec2_rds_iam,
+    aws_vpc_endpoint.ssm,
+    aws_vpc_endpoint.ssmmessages,
+    aws_vpc_endpoint.ec2messages,
+  ]
 
   tags = {
     Name = "my-portfolio-server"

@@ -13,12 +13,23 @@ variable "aws_region" {
   default = "eu-central-1"
 }
 
+# Leave both unset to build in the default VPC.
+variable "vpc_id" {
+  type    = string
+  default = null
+}
+
+variable "subnet_id" {
+  type    = string
+  default = null
+}
+
 source "amazon-ebs" "ubuntu" {
   region        = var.aws_region
   instance_type = "t3.small"
 
-  vpc_id    = "vpc-03b40afd59d5a55bc"
-  subnet_id = "subnet-028a212aaebabec6a"
+  vpc_id    = var.vpc_id
+  subnet_id = var.subnet_id
 
   ami_name = "portfolio-app-{{timestamp}}"
 

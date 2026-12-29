@@ -3,6 +3,7 @@ import os
 
 import boto3
 import psycopg
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import Flask, jsonify
 
 app = Flask(__name__)
@@ -66,7 +67,7 @@ def db_health():
 
         return jsonify({"database": "connected"}), 200
 
-    except (psycopg.Error, KeyError, ValueError):
+    except (psycopg.Error, BotoCoreError, ClientError, KeyError, ValueError):
         app.logger.exception("Database health check failed")
         return jsonify({"database": "unavailable"}), 503
 
