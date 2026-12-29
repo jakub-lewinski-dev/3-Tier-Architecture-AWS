@@ -13,6 +13,7 @@ resource "aws_db_instance" "postgres" {
   identifier = "my-portfolio-postgres"
 
   engine         = "postgres"
+  engine_version = "17"
   instance_class = "db.t3.micro"
 
   iam_database_authentication_enabled = true

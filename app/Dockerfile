@@ -14,4 +14,8 @@ COPY certs/rds-global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
 
 EXPOSE 5000
 
+# Do not run the application as root.
+RUN useradd --system --no-create-home appuser
+USER appuser
+
 CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--access-logfile", "-", "--error-logfile", "-", "app:app"]

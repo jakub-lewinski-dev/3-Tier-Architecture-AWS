@@ -123,7 +123,7 @@ The Flask application exposes the following endpoints:
  
 | Endpoint | Description |
 | --- | --- |
-| `/` | Main application page |
+| `/` | Application status (JSON) |
 | `/health` | Application health check |
 | `/db-health` | Database connection check |
  
@@ -158,9 +158,20 @@ AWS resources such as EC2, RDS, ALB, EBS volumes, VPC endpoints and AMI snapshot
 - Access to the project repository
  
 ### 1. Build the application AMI
- 
-Build the custom AMI with Packer using the template from the repository.
- 
+
+Run from the repository root:
+
+```bash
+packer init packer.pkr.hcl
+packer build packer.pkr.hcl
+```
+
+Packer uses the default VPC. To build elsewhere, pass a public subnet:
+
+```bash
+packer build -var "vpc_id=<VPC_ID>" -var "subnet_id=<SUBNET_ID>" packer.pkr.hcl
+```
+
 ### 2. Initialize Terraform
  
 ```bash
@@ -189,9 +200,34 @@ terraform apply
 ```
  
 ### 6. Initialize the application user in the database
- 
-Once the RDS instance reaches the `Available` status, run the `scripts/init-db.sql` script using an administrative PostgreSQL connection. The script creates the application user, grants the `rds_iam` role and configures database permissions.
- 
+
+The database is private, so connect through the EC2 instance using Session Manager port forwarding. This requires the AWS CLI, the Session Manager plugin and `psql` on your machine.
+
+In the first terminal, open the tunnel (values come from `terraform output`):
+
+```bash
+aws ssm start-session --target <instance_id> --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<db_address>,portNumber=5432,localPortNumber=5432"
+```
+
+In a second terminal, read the master password and run the script.
+
+PowerShell:
+
+```powershell
+$secret = aws secretsmanager get-secret-value --secret-id (terraform output -raw db_master_secret_arn) --query SecretString --output text | ConvertFrom-Json
+$env:PGPASSWORD = $secret.password
+psql "host=localhost port=5432 dbname=portfolio user=dbadmin sslmode=require" -v ON_ERROR_STOP=1 -f scripts/init-db.sql
+Remove-Item Env:PGPASSWORD
+```
+
+Bash (requires `jq`):
+
+```bash
+export PGPASSWORD="$(aws secretsmanager get-secret-value --secret-id "$(terraform output -raw db_master_secret_arn)" --query SecretString --output text | jq -r .password)"
+psql "host=localhost port=5432 dbname=portfolio user=dbadmin sslmode=require" -v ON_ERROR_STOP=1 -f scripts/init-db.sql
+unset PGPASSWORD
+```
+
 ### 7. Verify the application
  
 Use the DNS name of the Application Load Balancer to check the endpoints:

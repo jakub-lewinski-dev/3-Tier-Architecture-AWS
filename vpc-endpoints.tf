@@ -5,9 +5,6 @@ resource "aws_security_group" "ssm_endpoints" {
   description = "Allow HTTPS from application EC2 to SSM endpoints"
   vpc_id      = aws_vpc.main.id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name = "my-portfolio-ssm-endpoints-sg"
   }

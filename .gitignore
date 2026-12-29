@@ -37,3 +37,10 @@ Thumbs.db
 tfplan
 *.tfplan
 *.plan
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Saved plan output
+*tfplan*
