@@ -64,6 +64,7 @@ build {
 
   provisioner "shell" {
     inline = [
+      "cloud-init status --wait || [ $? -eq 2 ]",
       "sudo apt-get update",
       "sudo apt-get install -y docker.io curl",
       "sudo systemctl enable docker",
