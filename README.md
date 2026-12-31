@@ -56,7 +56,7 @@ Technology stack:
 - Gunicorn
 - Psycopg 3
  
-The Docker image is built on top of a custom AMI created with HashiCorp Packer. A systemd service automatically starts the application container after the EC2 instance boots.
+The Docker image is built into of a custom AMI created with HashiCorp Packer. A systemd service automatically starts the application container after the EC2 instance boots.
  
 ![Custom AMI created with Packer, status Available](docs/screenshots/01-packer-ami.png)
  
@@ -154,7 +154,8 @@ AWS resources such as EC2, RDS, ALB, EBS volumes, VPC endpoints and AMI snapshot
 - AWS CLI configured with the appropriate permissions
 - Terraform
 - HashiCorp Packer
-- Docker
+- `psql` and the AWS Session Manager plugin (database initialization)
+- `jq` (only for the Bash commands)
 - Access to the project repository
  
 ### 1. Build the application AMI
